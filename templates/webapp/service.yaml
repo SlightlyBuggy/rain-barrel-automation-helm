@@ -4,11 +4,10 @@ metadata:
   name: {{ .Values.services.web.service.serviceName }}
   labels: {{- include "webapp.servicelabels" . | indent 4}}
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   ports:
     - name: webapp
       port: 80
       targetPort: 8000
       protocol: TCP
   selector: {{- include "webapp.matchlabels" . | indent 4 }}
-  loadBalancerIP: {{ .Values.services.web.service.reservedIp }}

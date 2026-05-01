@@ -4,7 +4,7 @@ metadata:
   name: {{ .Values.services.db.cluster.clusterName }}
   labels: {{- include "dbcluster.labels" . | indent 4 }}
   annotations:
-    skipWalArchiving: enabled
+    skipWalArchiving: enabled  # skipping is not working.  files are still being written to the bucket.
 spec:
   instances: {{ .Values.services.db.cluster.instances }}
   storage:

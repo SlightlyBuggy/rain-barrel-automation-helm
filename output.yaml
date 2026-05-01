@@ -28,6 +28,7 @@ spec:
   selector:
     cnpg.io/cluster: rba-db-cluster
     cnpg.io/instanceRole: primary
+  loadBalancerIP: 192.168.0.129
 ---
 # Source: rain-barrel-automation/templates/mosquitto/service.yaml
 apiVersion: v1
@@ -47,12 +48,33 @@ spec:
       protocol: TCP
   selector:    
     app.kuberenetes.io/name: mqtt-broker
+  loadBalancerIP: 192.168.0.130
+---
+# Source: rain-barrel-automation/templates/webapp/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: webapp-service
+  labels:    
+    environment: prod
+    app: rain-barrel-automation
+    app.kuberenetes.io/name: webapp-service
+spec:
+  type: LoadBalancer
+  ports:
+    - name: webapp
+      port: 80
+      targetPort: 8000
+      protocol: TCP
+  selector:    
+    app.kuberenetes.io/name: rba-django-app
+  loadBalancerIP: 192.168.0.132
 ---
 # Source: rain-barrel-automation/templates/mosquitto/deployment.yaml
-apiVersion: v1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: mqtt-broker-deployment
+  name: mqtt-broker
   labels:    
     environment: prod
     app: rain-barrel-automation
@@ -90,6 +112,99 @@ spec:
             name: mosquitto-config
             defaultMode: 0644
 ---
+# Source: rain-barrel-automation/templates/webapp/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rba-django-app
+  labels:    
+    environment: prod
+    app: rain-barrel-automation
+    app.kuberenetes.io/name: rba-django-app-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:      
+      app.kuberenetes.io/name: rba-django-app
+  template:
+    metadata:
+      labels:        
+        environment: prod
+        app: rain-barrel-automation
+        app.kuberenetes.io/name: rba-django-app
+    spec:
+      containers:
+        - name: django-webapp
+          image: myersc6535/rain-barrel-automation:0.0.7
+          imagePullPolicy: Always
+          ports:
+          - containerPort: 8000
+          env:
+          - name: BROKER_URL
+            value: mqtt-service.default.svc.cluster.local
+          - name: DATABASE_ENGINE
+            value: django.db.backends.postgresql
+          - name: DATABASE_NAME
+            value: app
+          - name: DATABASE_USER
+            value: app
+          - name: DATABASE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: rba-db-cluster-app
+                key: password
+          - name: DATABASE_HOST
+            value: rba-db-cluster-rw.default.svc.cluster.local
+          - name: DATABASE_PORT
+            value: "5432"
+          resources: 
+            limits:
+              cpu: 500m
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+---
+# Source: rain-barrel-automation/templates/webapp/cronjobs/get_weather_cronjob.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: get-weather
+spec:
+  schedule: "30 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: get-weather
+            image: curlimages/curl:8.12.1
+            args:
+            - /bin/sh
+            - -ec
+            - curl webapp-service.default.svc.cluster.local/api/get_precip_observations
+---
+# Source: rain-barrel-automation/templates/webapp/cronjobs/ping_devices_cronjob.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ping-devices
+spec:
+  schedule: "0 */1 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: ping-devices
+            image: curlimages/curl:8.12.1
+            args:
+            - /bin/sh
+            - -ec
+            - curl webapp-service.default.svc.cluster.local/api/ping_devices_for_status
+---
 # Source: rain-barrel-automation/templates/database/cluster.yaml
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
@@ -103,5 +218,24 @@ spec:
   instances: 2
   storage:
     size: 1Gi
+  backup:
+    barmanObjectStore:
+      destinationPath: "gs://rain-barrel-automation/database-backups"
+      googleCredentials:
+        applicationCredentials:
+          name: backup-creds
+          key: gcsCredentials
   monitoring:
     enablePodMonitor: true
+---
+# Source: rain-barrel-automation/templates/database/backup.yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: 
+  name: rba-db-cluster-backup
+spec:
+  schedule: "0 0 0 * * 0"
+  suspend: false
+  backupOwnerReference: self
+  cluster:
+    name: rba-db-cluster

@@ -12,9 +12,13 @@ services:
   web:
     service:
       listenPort: 80
-      type: LoadBalancer
+      type: ClusterIP
       serviceName: webapp-service
-      reservedIp: 192.168.0.132
+
+    ingress:
+      enabled: true
+      className: traefik
+      host: rain-barrel.hunterandmarykate.org
 
     app:
       listenPort: 8080

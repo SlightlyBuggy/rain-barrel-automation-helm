@@ -1,0 +1,20 @@
+{{- if .Values.services.web.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Values.globals.appname }}-webapp
+  labels: {{- include "webapp.servicelabels" . | indent 4 }}
+spec:
+  ingressClassName: {{ .Values.services.web.ingress.className }}
+  rules:
+    - host: {{ .Values.services.web.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Values.services.web.service.serviceName }}
+                port:
+                  number: {{ .Values.services.web.service.listenPort }}
+{{- end }}
