@@ -17,6 +17,13 @@ spec:
           imagePullPolicy: Always
           ports:
           - containerPort: 8000
+          # runserver can stay alive without listening if startup fails (e.g. DB down), so check the port itself
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 4
           env:
           - name: BROKER_URL
             value: {{ .Values.services.mqtt.service.serviceName }}.default.svc.cluster.local
