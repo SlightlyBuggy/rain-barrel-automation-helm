@@ -7,6 +7,8 @@ metadata:
     skipWalArchiving: enabled  # skipping is not working.  files are still being written to the bucket.
 spec:
   instances: {{ .Values.services.db.cluster.instances }}
+  affinity:
+    podAntiAffinityType: {{ .Values.services.db.cluster.podAntiAffinityType }}
   storage:
     size: {{ .Values.services.db.cluster.size }}
   backup:

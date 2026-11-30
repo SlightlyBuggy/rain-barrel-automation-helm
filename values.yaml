@@ -46,6 +46,9 @@ services:
     cluster:
       clusterName: rba-db-cluster
       instances: 2
+      # required, not preferred: local-path volumes pin each instance to its node,
+      # so co-located instances can't fail over if that node dies
+      podAntiAffinityType: required
       size: 1Gi
       monitoring: true
       backup:
